@@ -1,0 +1,66 @@
+\providecommand{\afaire}[1]{\textbf{[à compléter : #1]}}
+
+\chapter{Innovation : tableau de bord de suivi du gain cumulé}
+\label{chap:innovation}
+
+\section{Introduction}
+Le module du chapitre~3 évalue chaque panne isolément. Or un planificateur veut savoir si la méthode apporte un gain durable : combien de retard a-t-elle évité sur plusieurs pannes, semaine après semaine ? Ce chapitre présente l'extension que nous ajoutons : un tableau de bord intégré à Odoo, qui lit en direct les replanifications enregistrées et cumule les gains. Il répond au besoin fonctionnel~9 du chapitre~2 et prolonge l'idée de la méthodologie BI du chapitre~1 : définir quelques indicateurs à partir des objectifs de l'atelier, puis les suivre dans le temps.
+
+\section{Motivation}
+Les tableaux de bord sont de plus en plus utilisés pour fournir des informations en temps réel et appuyer la décision dans l'industrie 4.0 ; leur conception suppose toutefois une bonne qualité des données collectées \citep{houitte2023}. Dans notre cas la donnée est produite par le module lui-même : chaque replanification enregistre ses indicateurs avant et après, ce qui évite toute saisie manuelle. Le tableau de bord ne fait que les agréger.
+
+\section{Indicateurs suivis}
+Pour chaque semaine $s$, on agrège les replanifications $r$ effectuées pendant cette semaine. Notons $L^{\text{avant}}_r$ et $L^{\text{après}}_r$ le nombre de commandes en retard, $R^{\text{avant}}_r$ et $R^{\text{après}}_r$ le retard total (en heures), $K^{\text{avant}}_r$ et $K^{\text{après}}_r$ le coût du retard, avant (comportement actuel d'Odoo) et après (ShiftSmart). Les indicateurs sont :
+\begin{itemize}
+  \item le nombre de pannes replanifiées, $n_s$ ;
+  \item les commandes en retard évitées, $\sum_{r \in s} (L^{\text{avant}}_r - L^{\text{après}}_r)$ ;
+  \item le retard évité en heures, $\sum_{r \in s} (R^{\text{avant}}_r - R^{\text{après}}_r)$ ;
+  \item le coût évité, $\sum_{r \in s} (K^{\text{avant}}_r - K^{\text{après}}_r)$ ;
+  \item les mêmes quantités \textbf{cumulées} depuis la première semaine : par exemple le retard évité cumulé $\sum_{u \le s}$ du retard évité de la semaine $u$.
+\end{itemize}
+
+\section{Réalisation}
+
+\subsection{Source de données et calcul en direct}
+Le tableau de bord s'appuie sur une \textbf{vue SQL} (modèle \texttt{shiftsmart.kpi}) construite au-dessus des enregistrements de replanification. La vue regroupe les replanifications par semaine et calcule les cumuls avec une fonction de fenêtre (somme glissante ordonnée par semaine). Comme c'est une vue, et non une copie, chaque nouvelle replanification apparaît dans le tableau de bord dès qu'elle est enregistrée, sans rafraîchissement ni export.
+
+\subsection{Interface}
+Le menu \emph{KPI dashboard} ouvre quatre présentations des mêmes données.
+\begin{itemize}
+  \item Une \textbf{courbe du retard évité cumulé} par semaine (figure~\ref{fig:kpigraph}).
+  \item Des \textbf{cartes}, une par semaine, qui affichent le gain de la semaine et le gain depuis le début (figure~\ref{fig:kpicartes}).
+  \item Un \textbf{tableau croisé dynamique} pour regrouper et comparer.
+  \item Une \textbf{liste} des semaines avec toutes les mesures.
+\end{itemize}
+Un second menu, \emph{Weekly gain}, affiche en barres le retard évité et les commandes en retard évitées pour chaque semaine.
+
+\subsection{Données de démonstration}
+Tant que peu de pannes réelles ont été replanifiées, le tableau de bord est presque vide. Le module propose donc une action \emph{Generate demo data} qui crée des replanifications \textbf{simulées} réparties sur les huit dernières semaines (trois par semaine) : chaque scénario est un petit atelier aléatoire sur trois machines, et le plan est calculé par le \emph{vrai} moteur de ShiftSmart. Ces enregistrements portent la mention \texttt{[DEMO]} et un indicateur \texttt{is\_demo}, et l'action \emph{Delete demo data} les supprime. Les figures~\ref{fig:kpigraph} et~\ref{fig:kpicartes} montrent ces données de démonstration : elles \textbf{illustrent l'interface} et ne constituent pas un résultat sur une usine réelle.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/kpi_graph_demo.png}
+  \caption{Tableau de bord : retard évité cumulé par semaine (données de démonstration)}
+  \label{fig:kpigraph}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/kpi_cartes_demo.png}
+  \caption{Tableau de bord : une carte par semaine, avec le gain de la semaine et le gain cumulé (données de démonstration)}
+  \label{fig:kpicartes}
+\end{figure}
+
+\section{Vérification}
+Nous avons vérifié le tableau de bord sur une instance Odoo 17 : après création de 24 replanifications simulées sur 9 semaines civiles, la vue SQL retourne un enregistrement par semaine, les cumuls augmentent bien d'une semaine à l'autre (par exemple 15,7~h puis 21,0~h puis 36,2~h de retard évité cumulé sur les trois premières semaines) et les quatre présentations s'affichent. Les valeurs de ce test sont celles du jeu de démonstration et dépendent de la graine aléatoire et de la date d'exécution.
+
+\section{Limites et perspectives}
+\begin{itemize}
+  \item Le tableau de bord mesure le gain \emph{estimé} par comparaison avec le comportement actuel d'Odoo, recalculé au moment de chaque panne ; il ne mesure pas le retard réellement constaté ensuite en atelier.
+  \item Il agrège par semaine civile ; une agrégation par atelier ou par poste de charge serait une suite naturelle.
+  \item Le coût dépend des pénalités supposées (1, 3, 10) : elles devraient être remplacées par les coûts réels de retard de l'entreprise.
+  \item Une alerte (par exemple un seuil de gain cumulé ou de commandes encore en retard) pourrait être ajoutée.
+\end{itemize}
+
+\section{Conclusion}
+Ce chapitre a ajouté à ShiftSmart un suivi du gain cumulé sur plusieurs pannes, calculé en direct à partir de la base d'Odoo. Il transforme un résultat par panne en un indicateur de pilotage pour le planificateur.

@@ -1,0 +1,135 @@
+\providecommand{\afaire}[1]{\textbf{[à compléter : #1]}}
+
+\chapter{Contexte du projet}
+\label{chap:contexte}
+
+\section{Introduction}
+Ce chapitre présente le cadre du projet ShiftSmart. Nous décrivons le contexte, l'existant et ses limites, puis la problématique, la solution proposée et les objectifs. Nous exposons ensuite la méthodologie de gestion de projet retenue (Kanban), les cadres méthodologiques de référence, les outils utilisés et la planification.
+
+\section{Présentation de l'organisme d'accueil}
+Ce projet est un travail académique réalisé à l'École Supérieure Privée des Technologies de l'Information et de Management de Nabeul (IT Business School), dans le cycle d'ingénieur en génie informatique, spécialité Business Intelligence. Il n'y a pas d'entreprise d'accueil : le cadre industriel est celui d'un atelier de fabrication géré avec l'ERP Odoo, que nous simulons et sur lequel nous testons notre solution. Le projet est réalisé en binôme par Eya Guizani et Dorra Trabelsi, sous l'encadrement de \afaire{nom de l'encadrante et intitulé du cours}.
+
+\section{Contexte et cadre du projet}
+
+\subsection{Étude de l'existant}
+Dans un atelier de fabrication, chaque ordre de fabrication est découpé en ordres de travail. Chaque ordre de travail est planifié sur un poste de charge (une machine ou une ligne) avec une date de début, une durée prévue et une échéance. L'ERP Odoo 17 gère ces objets dans son module de fabrication (\emph{Manufacturing}) et gère les pannes dans son module de maintenance, sous forme de demandes de maintenance corrective associées à un équipement.
+
+D'après nos essais sur Odoo 17, une panne enregistrée dans le module de maintenance ne déclenche aucune replanification : les ordres de travail gardent leurs dates, et c'est au planificateur de les déplacer à la main. De plus, le lien entre un équipement de maintenance et un poste de charge n'existe pas dans la version dont nous disposons. Quand les ordres sont simplement décalés après la panne, ils se mettent à la suite les uns des autres sur le poste en panne, sans tenir compte des échéances ni des postes alternatifs disponibles.
+
+\subsection{Critique de l'existant et limites face au contexte industriel}
+Cette situation a trois limites principales.
+\begin{itemize}
+  \item \textbf{Réaction manuelle et lente} : après une panne, le planificateur doit recalculer le plan lui-même, ce qui est long et sujet aux erreurs dès que le nombre d'ordres augmente.
+  \item \textbf{Décalage sans priorité} : décaler les ordres dans leur ordre d'origine fait attendre des commandes urgentes derrière des commandes sans échéance proche.
+  \item \textbf{Replanification non automatique} : un ordre peut souvent être exécuté sur une autre machine, mais Odoo ne calcule pas de nouveau plan qui en tienne compte après une panne.
+\end{itemize}
+
+\subsection{Problématique}
+La question à laquelle ce projet répond est la suivante : \emph{comment replanifier automatiquement, en quelques instants, les ordres de travail d'un atelier après la panne d'une machine, de façon à réduire les retards et leur coût, tout en restant intégré à Odoo ?}
+
+\subsection{Solution proposée}
+Nous proposons \textbf{ShiftSmart}, une méthode de replanification réactive qui se déclenche après une panne. Elle choisit l'ordre des ordres de travail restants selon un score qui combine la priorité de la commande, l'urgence de son échéance et sa durée, et peut déplacer un ordre vers un poste alternatif. La solution comprend trois parties :
+\begin{itemize}
+  \item un \textbf{simulateur en Python} qui génère des scénarios de panne et compare ShiftSmart à des méthodes de référence ;
+  \item un \textbf{module Odoo 17} qui ajoute un bouton de replanification sur la demande de maintenance corrective et affiche le résultat avant et après ;
+  \item un \textbf{tableau de bord de suivi} qui cumule, semaine après semaine, le gain obtenu sur plusieurs pannes (chapitre~4).
+\end{itemize}
+
+\subsection{Objectifs du projet}
+Les objectifs sont les suivants.
+\begin{enumerate}
+  \item Mesurer, sur des scénarios simulés, l'effet d'une panne sur le plan d'atelier avec les méthodes de référence.
+  \item Concevoir une méthode de replanification qui réduit les commandes en retard et le coût du retard.
+  \item Vérifier statistiquement, avec un test de Wilcoxon sur des scénarios non utilisés pour le réglage, que le gain n'est pas dû au hasard.
+  \item Intégrer la méthode dans Odoo 17 et la tester de bout en bout.
+  \item Suivre le gain cumulé sur plusieurs pannes dans un tableau de bord.
+\end{enumerate}
+
+\section{Méthodologie de gestion de projet}
+
+\subsection{Approche classique}
+L'approche classique, dite prédictive ou en cascade, enchaîne des phases séquentielles (spécification, conception, réalisation, test) où chaque phase doit être terminée avant la suivante. La littérature récente sur la gestion de projet agile la présente comme le point de comparaison des approches itératives \citep{pacagnella2023}. Elle convient quand les besoins sont stables et connus dès le départ. Ce n'est pas le cas ici : les résultats des expériences ont fait évoluer la méthode plusieurs fois.
+
+\subsection{Approche agile}
+Les méthodes agiles reposent sur un développement itératif, des livraisons fréquentes et l'adaptation au changement. Scrum organise le travail en sprints de durée fixe avec des rôles et des cérémonies définis ; Kanban visualise le travail et le fait avancer en flux continu. Une revue systématique de la littérature compare Scrum, Kanban et leurs combinaisons \citep{ozkan2022}.
+
+\subsection{Justification du choix méthodologique : Kanban}
+Nous avons retenu \textbf{Kanban}. Kanban visualise le travail sur un tableau, limite le nombre de tâches en cours (\emph{Work In Progress}, WIP) et fait avancer chaque tâche en flux continu, sans sprints de durée fixe. Plusieurs raisons motivent ce choix.
+\begin{itemize}
+  \item Nous sommes deux : les rôles et les cérémonies de Scrum seraient disproportionnés.
+  \item Notre travail est rythmé par des points hebdomadaires avec l'encadrante, mais le contenu des tâches change selon les résultats : un flux continu s'adapte mieux que des sprints de durée fixe.
+  \item La limite de WIP (deux tâches en cours) nous oblige à finir avant de commencer.
+\end{itemize}
+Le tableau Kanban est tenu dans Jira (projet « Odoo : Shift\_Smart ») avec les colonnes \emph{À faire}, \emph{En cours}, \emph{En revue} et \emph{Terminé}. Il reprend les tâches des semaines 1 à 4, puis suit celles à venir (figure~\ref{fig:kanban}).
+
+\begin{figure}[!htbp]
+  \centering
+  \IfFileExists{figures/kanban_jira.png}{\includegraphics[width=0.95\textwidth]{figures/kanban_jira.png}}{\fbox{\parbox{0.9\textwidth}{\centering\vspace{2cm}Capture du tableau Kanban Jira à insérer ici (figures/kanban\_jira.png)\vspace{2cm}}}}
+  \caption{Tableau Kanban du projet ShiftSmart dans Jira}
+  \label{fig:kanban}
+\end{figure}
+
+\section{Méthodologies BI et d'aide à la décision}
+
+\subsection{Comparative entre les méthodologies de base}
+Les méthodologies d'aide à la décision structurent la construction d'un système décisionnel : analyse des besoins, choix des indicateurs, conception et déploiement. Les approches classiques de conception d'entrepôts de données (Kimball, Inmon) et la méthode GIMSI, centrée sur les tableaux de bord de pilotage, se distinguent par leur point de départ : les données pour les premières, les objectifs de l'organisation pour la seconde. Une revue récente sur l'usage des méthodes agiles dans les projets BI rappelle que l'agilité est reconnue pour livrer plus vite de la valeur dans ce type de projet \citep{wulandari2023}.
+
+\subsection{Justification du choix}
+ShiftSmart n'est pas un projet d'entrepôt de données : sa source de données est directement la base d'Odoo, et sa sortie est un plan d'atelier corrigé, suivi par un tableau de bord. Nous n'appliquons donc pas une méthode BI dans son intégralité. Nous en retenons l'idée essentielle : partir des objectifs de l'atelier pour définir un petit nombre d'indicateurs (commandes en retard, retard total, coût du retard, temps de calcul), présentés dans l'écran de résultat du module (chapitre~3) puis cumulés dans le tableau de bord (chapitre~4). La démarche agile, elle, correspond à notre manière de travailler \citep{wulandari2023}.
+
+\section{Méthodologie de projet d'apprentissage automatique}
+
+\subsection{Méthodologies existantes et étude comparative}
+CRISP-DM est le cadre le plus répandu pour les projets de science des données \citep{saltz2022}. Il décrit six phases : compréhension du métier, compréhension des données, préparation des données, modélisation, évaluation et déploiement.
+
+\subsection{Choix adopté}
+ShiftSmart n'est pas un projet d'apprentissage automatique : la méthode est une règle de priorité calibrée, pas un modèle appris à partir de données. Le cycle de CRISP-DM correspond pourtant bien à notre démarche expérimentale. Le tableau~\ref{tab:crisp} indique la correspondance, à titre de repère et sans prétendre que nous avons suivi ce cadre phase par phase.
+
+\begin{table}[!htbp]
+  \centering
+  \begin{tabular}{|p{4.6cm}|p{9.2cm}|}
+    \hline
+    \textbf{Phase CRISP-DM} & \textbf{Dans ShiftSmart} \\ \hline
+    Compréhension du métier & Cahier des charges, étude de l'existant dans Odoo \\ \hline
+    Compréhension des données & Champs Odoo utilisés (ordres de travail, demandes de maintenance) et génération de scénarios \\ \hline
+    Préparation des données & Construction des scénarios synthétiques (graines de 1 à 30 pour le test, 101 à 130 pour le réglage) \\ \hline
+    Modélisation & Méthodes B1, B2, ATC et ShiftSmart (v1 puis v2) \\ \hline
+    Évaluation & Indicateurs, coût du retard, test de Wilcoxon \\ \hline
+    Déploiement & Module Odoo 17 avec bouton de replanification et tableau de bord \\ \hline
+  \end{tabular}
+  \caption{Correspondance entre CRISP-DM et la démarche de ShiftSmart}
+  \label{tab:crisp}
+\end{table}
+
+\section{Choix des outils et de l'environnement technique}
+Le tableau~\ref{tab:outils} résume les outils utilisés.
+
+\begin{table}[!htbp]
+  \centering
+  \begin{tabular}{|p{4.2cm}|p{9.6cm}|}
+    \hline
+    \textbf{Besoin} & \textbf{Outil utilisé} \\ \hline
+    ETL & Sans objet : les données sont lues directement dans Odoo \\ \hline
+    Stockage des données & PostgreSQL, la base d'Odoo 17 \\ \hline
+    Visualisation & Graphiques Python (matplotlib) ; vues graphique, pivot et cartes d'Odoo pour le tableau de bord \\ \hline
+    Codage & Python 3, PyCharm, bibliothèque SciPy pour le test de Wilcoxon \\ \hline
+    Déploiement & Odoo 17 Community sous Windows, module installé dans un dossier d'extensions \\ \hline
+    Suivi du projet & Jira (tableau Kanban) \\ \hline
+    Rédaction & \LaTeX{} sur TeXPage \\ \hline
+  \end{tabular}
+  \caption{Outils et environnement technique}
+  \label{tab:outils}
+\end{table}
+
+\section{Planification du projet : diagramme de Gantt}
+La figure~\ref{fig:gantt} présente la planification par semaine. Les semaines 1 à 4 sont réalisées ; les semaines 5 et suivantes regroupent les tests sur l'instance Odoo, le tableau de bord, la rédaction et la relecture.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/gantt.png}
+  \caption{Diagramme de Gantt du projet}
+  \label{fig:gantt}
+\end{figure}
+
+\section{Conclusion}
+Ce chapitre a posé le cadre du projet : Odoo ne replanifie pas après une panne, ce qui coûte du retard, et ShiftSmart propose de le faire automatiquement. Nous avons choisi Kanban pour conduire le projet à deux. Le chapitre suivant présente l'état de l'art et l'étude de marché, puis les besoins.

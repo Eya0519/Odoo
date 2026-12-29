@@ -1,0 +1,5 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_shiftsmart_result_user,access.shiftsmart.result.user,model_shiftsmart_result,base.group_user,1,1,1,1
+access_shiftsmart_run_user,access.shiftsmart.run.user,model_shiftsmart_run,base.group_user,1,1,1,1
+access_shiftsmart_run_line_user,access.shiftsmart.run.line.user,model_shiftsmart_run_line,base.group_user,1,1,1,1
+access_shiftsmart_kpi_user,access.shiftsmart.kpi.user,model_shiftsmart_kpi,base.group_user,1,0,0,0

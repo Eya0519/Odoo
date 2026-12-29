@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Cumulative gain over time (the main chart) -->
+    <record id="view_shiftsmart_kpi_graph" model="ir.ui.view">
+        <field name="name">shiftsmart.kpi.graph</field>
+        <field name="model">shiftsmart.kpi</field>
+        <field name="arch" type="xml">
+            <graph type="line" string="Tardiness saved">
+                <field name="week_start" interval="week"/>
+                <field name="tardiness_saved_cum" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <!-- Weekly gain (bars) -->
+    <record id="view_shiftsmart_kpi_graph_week" model="ir.ui.view">
+        <field name="name">shiftsmart.kpi.graph.week</field>
+        <field name="model">shiftsmart.kpi</field>
+        <field name="arch" type="xml">
+            <graph type="bar" string="Tardiness saved per week">
+                <field name="week_start" interval="week"/>
+                <field name="tardiness_saved" type="measure"/>
+                <field name="late_avoided" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="view_shiftsmart_kpi_pivot" model="ir.ui.view">
+        <field name="name">shiftsmart.kpi.pivot</field>
+        <field name="model">shiftsmart.kpi</field>
+        <field name="arch" type="xml">
+            <pivot string="ShiftSmart KPI">
+                <field name="week_start" interval="week" type="row"/>
+                <field name="runs" type="measure"/>
+                <field name="late_avoided" type="measure"/>
+                <field name="tardiness_saved" type="measure"/>
+                <field name="cost_saved" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_shiftsmart_kpi_list" model="ir.ui.view">
+        <field name="name">shiftsmart.kpi.list</field>
+        <field name="model">shiftsmart.kpi</field>
+        <field name="arch" type="xml">
+            <tree string="ShiftSmart KPI by week" create="false" edit="false" delete="false">
+                <field name="week_start"/>
+                <field name="runs"/>
+                <field name="late_avoided"/>
+                <field name="tardiness_saved"/>
+                <field name="cost_saved"/>
+                <field name="tardiness_saved_cum"/>
+                <field name="late_avoided_cum"/>
+                <field name="cost_saved_cum"/>
+            </tree>
+        </field>
+    </record>
+
+    <!-- One card per week -->
+    <record id="view_shiftsmart_kpi_kanban" model="ir.ui.view">
+        <field name="name">shiftsmart.kpi.kanban</field>
+        <field name="model">shiftsmart.kpi</field>
+        <field name="arch" type="xml">
+            <kanban create="false" edit="false" class="o_kanban_mobile">
+                <field name="week_start"/>
+                <field name="runs"/>
+                <field name="tardiness_saved"/>
+                <field name="late_avoided"/>
+                <field name="tardiness_saved_cum"/>
+                <field name="late_avoided_cum"/>
+                <templates>
+                    <t t-name="kanban-box">
+                        <div class="oe_kanban_global_click p-3">
+                            <div class="text-muted">Week of <field name="week_start"/></div>
+                            <div class="fs-2 fw-bold text-success">
+                                <field name="tardiness_saved"/> h saved
+                            </div>
+                            <div>
+                                <field name="late_avoided"/> late order(s) avoided,
+                                <field name="runs"/> breakdown(s)
+                            </div>
+                            <div class="text-muted mt-2">
+                                Since the start: <field name="tardiness_saved_cum"/> h,
+                                <field name="late_avoided_cum"/> late order(s)
+                            </div>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_shiftsmart_kpi_search" model="ir.ui.view">
+        <field name="name">shiftsmart.kpi.search</field>
+        <field name="model">shiftsmart.kpi</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="week_start"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_shiftsmart_kpi" model="ir.actions.act_window">
+        <field name="name">KPI dashboard</field>
+        <field name="res_model">shiftsmart.kpi</field>
+        <field name="view_mode">graph,kanban,pivot,tree</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'graph', 'view_id': ref('view_shiftsmart_kpi_graph')}),
+            (0, 0, {'view_mode': 'kanban', 'view_id': ref('view_shiftsmart_kpi_kanban')}),
+            (0, 0, {'view_mode': 'pivot', 'view_id': ref('view_shiftsmart_kpi_pivot')}),
+            (0, 0, {'view_mode': 'tree', 'view_id': ref('view_shiftsmart_kpi_list')})]"/>
+        <field name="search_view_id" ref="view_shiftsmart_kpi_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No replanning run yet</p>
+            <p>Replan a breakdown from a maintenance request, or use
+               "Generate demo data" to see the dashboard with simulated breakdowns.</p>
+        </field>
+    </record>
+
+    <record id="action_shiftsmart_kpi_weekly" model="ir.actions.act_window">
+        <field name="name">Weekly gain</field>
+        <field name="res_model">shiftsmart.kpi</field>
+        <field name="view_mode">graph</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'graph', 'view_id': ref('view_shiftsmart_kpi_graph_week')})]"/>
+    </record>
+
+    <!-- Server actions for the demo data -->
+    <record id="server_action_shiftsmart_demo" model="ir.actions.server">
+        <field name="name">Generate demo data</field>
+        <field name="model_id" ref="model_shiftsmart_run"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_generate_demo()</field>
+    </record>
+
+    <record id="server_action_shiftsmart_demo_delete" model="ir.actions.server">
+        <field name="name">Delete demo data</field>
+        <field name="model_id" ref="model_shiftsmart_run"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_delete_demo()</field>
+    </record>
+
+    <menuitem id="menu_shiftsmart_kpi" name="KPI dashboard"
+              parent="menu_shiftsmart_root" action="action_shiftsmart_kpi" sequence="5"/>
+    <menuitem id="menu_shiftsmart_kpi_weekly" name="Weekly gain"
+              parent="menu_shiftsmart_root" action="action_shiftsmart_kpi_weekly" sequence="6"/>
+    <menuitem id="menu_shiftsmart_demo" name="Generate demo data"
+              parent="menu_shiftsmart_root" action="server_action_shiftsmart_demo" sequence="90"/>
+    <menuitem id="menu_shiftsmart_demo_delete" name="Delete demo data"
+              parent="menu_shiftsmart_root" action="server_action_shiftsmart_demo_delete" sequence="91"/>
+
+</odoo>

@@ -1,0 +1,147 @@
+\providecommand{\afaire}[1]{\textbf{[à compléter : #1]}}
+
+\chapter{Conception et réalisation}
+\label{chap:conception}
+
+\section{Introduction}
+Ce chapitre décrit la conception et la réalisation de ShiftSmart. Nous présentons l'architecture, le modèle du problème, le simulateur et les méthodes comparées, puis les résultats des expériences et l'intégration dans Odoo 17. Les adaptations par rapport au plan type d'un projet BI (entrepôt de données, ETL, tableaux de bord Power BI) sont expliquées au chapitre~1 : la source de données est ici la base d'Odoo elle-même.
+
+\section{Architecture de la solution}
+La solution comprend deux parties qui partagent le même algorithme.
+\begin{itemize}
+  \item Le \textbf{simulateur} (Python) génère des scénarios de panne reproductibles, applique plusieurs méthodes de replanification et mesure les indicateurs. Il sert à régler et à évaluer la méthode.
+  \item Le \textbf{module Odoo} (\texttt{shiftsmart\_results}) contient la même logique de replanification dans un fichier indépendant d'Odoo (\texttt{engine.py}), et l'applique aux ordres de travail réels quand l'utilisateur clique sur le bouton de la demande de maintenance.
+\end{itemize}
+Le déroulement dans Odoo est le suivant :
+\begin{enumerate}
+  \item le responsable de maintenance crée une demande corrective sur un équipement, avec la durée de la panne ;
+  \item le planificateur clique sur \emph{Replan with ShiftSmart} ;
+  \item le module retrouve le poste de charge lié à l'équipement, ses postes alternatifs et leurs ordres de travail non démarrés ;
+  \item le moteur calcule deux plans : celui où les ordres attendent simplement (comportement actuel d'Odoo) et celui de ShiftSmart ;
+  \item le plan de ShiftSmart est écrit dans les ordres de travail, un enregistrement de résultat est créé et l'écran de résultat s'ouvre.
+\end{enumerate}
+
+\section{Modélisation du problème}
+Un atelier compte un ensemble de postes de charge. Chaque ordre de travail $j$ a une durée $p_j$, une échéance $d_j$, une priorité $\pi_j \in \{0,1,2\}$ (normale, haute, urgente) et une liste de postes éligibles (son poste d'origine et ses postes alternatifs). Une panne rend un poste indisponible de l'instant $t_0$ à $t_0 + b$.
+
+\paragraph{Contraintes.} Un poste traite au plus un ordre à la fois ; un ordre en cours n'est pas interrompu ; un ordre ne peut aller que sur un poste éligible.
+
+\paragraph{Indicateurs.} Avec $C_j$ la date de fin de l'ordre $j$ et $T_j = \max(0, C_j - d_j)$ son retard :
+\begin{itemize}
+  \item le nombre de commandes en retard, $\sum_j \mathbf{1}[T_j > 0]$ ;
+  \item le retard total, $\sum_j T_j$ ;
+  \item le coût du retard, $\sum_j w(\pi_j)\, T_j$, avec une pénalité par heure de retard $w(0)=1$, $w(1)=3$, $w(2)=10$ ;
+  \item l'utilisation des machines et le temps de calcul.
+\end{itemize}
+Les pénalités 1, 3 et 10 sont une \textbf{hypothèse de modélisation} fixée avant les comparaisons ; nous testons aussi deux autres jeux, plus faible (1, 2, 4) et plus fort (1, 5, 20), pour vérifier que les conclusions n'en dépendent pas.
+
+\section{Le simulateur}
+Le simulateur construit un atelier à partir d'une graine aléatoire : les machines, les ordres (durées, échéances, priorités), le plan initial et la panne. L'atelier simulé suit la taille visée par le cahier des charges (3 à 5 postes de charge, 20 à 60 ordres de travail) ; les valeurs exactes sont celles de la fonction \texttt{build\_scenario} \afaire{nombre de machines et d'ordres par scénario, à relire dans build\_scenario}. Dans les expériences principales, une machine tombe en panne et un \textbf{ordre urgent} (priorité 2, durée 3~h, échéance 8~h après la panne) arrive au même moment, ce qui crée une situation difficile.
+
+Les ordres déjà démarrés au moment de la panne sont figés. Les autres sont replacés par la méthode testée. Les scénarios sont identiques pour toutes les méthodes, ce qui permet une comparaison appariée. Deux ensembles de graines sont séparés : les graines 101 à 130 servent uniquement à régler les paramètres, les graines 1 à 30 servent uniquement à l'évaluation.
+
+\section{Méthodes comparées}
+\begin{itemize}
+  \item \textbf{B1, décalage à droite} : les ordres sont décalés après la fin de la panne en gardant leur ordre d'origine ; l'ordre urgent est placé en fin de file. C'est une imitation du comportement d'Odoo.
+  \item \textbf{B2, EDD} : les ordres non démarrés sont triés par échéance croissante et placés sur la machine qui les termine le plus tôt.
+  \item \textbf{ATC} : règle de la littérature pour le retard pondéré \citep{pinedo2022}, calibrée sur les mêmes graines que ShiftSmart.
+  \item \textbf{ShiftSmart v1} : score additif combinant priorité, urgence et durée, avec des poids $w_1$, $w_2$, $w_3$.
+  \item \textbf{ShiftSmart v2} : score multiplicatif, décrit ci-dessous.
+\end{itemize}
+
+\paragraph{Score de ShiftSmart v2.} À chaque libération d'une machine à l'instant $t$, pour chaque ordre restant on calcule la marge $s_j = d_j - t - p_j$, puis
+\[
+  \text{urgence}_j = \exp\!\left(-\frac{\max(s_j, 0)}{k\,\bar p}\right), \qquad
+  \text{score}_j = \bigl(1 + w_1\,\pi_j\bigr)\cdot \text{urgence}_j \cdot \left(\frac{1}{p_j}\right)^{w_3},
+\]
+où $\bar p$ est la durée moyenne des ordres restants. L'urgence vaut 1 quand l'ordre est déjà en retard et tend vers 0 quand la marge est grande. Priorité et urgence se \emph{multiplient} : un ordre passe en premier quand il est à la fois coûteux à retarder et proche de son échéance. L'ordre de plus grand score est placé sur le poste éligible qui le termine le plus tôt, puis on recommence jusqu'à ce que tous les ordres soient placés.
+
+\paragraph{Réglage.} Les paramètres sont choisis sur les graines 101 à 130 en minimisant le coût moyen (pénalités 1, 3, 10), sur une grille $w_1 \in \{0, 0{,}5, 1, 2, 4\}$, $k \in \{0{,}1, 0{,}25, 0{,}5, 1, 2\}$, $w_3 \in \{0, 0{,}5, 1, 2\}$. Les valeurs retenues sont $w_1 = 1$, $k = 0{,}5$ et $w_3 = 1$. ATC est réglé de la même façon, sur son seul paramètre $k$.
+
+\section{Résultats des expériences}
+
+\subsection{Première version et enseignement}
+La première version (score additif) n'a pas amélioré EDD : sur 30 scénarios avec ordre urgent, ShiftSmart v1 sans priorité obtient 6,8 commandes en retard et 20,9~h de retard total, contre 7,0 et 21,1~h pour EDD, et le coût moyen de la variante $w_1 = 1$ (60) est identique à celui d'EDD (60). Donner un poids fort à la priorité ($w_1 = 3$) dégrade même le résultat (9,6 commandes en retard, 27,3~h). Cette observation a conduit au score multiplicatif de la version 2.
+
+\subsection{Résultats de la version 2}
+Le tableau~\ref{tab:resultats} et la figure~\ref{fig:chartv2} donnent les moyennes sur les 30 scénarios d'évaluation (graines 1 à 30, jamais utilisées pour le réglage).
+
+\begin{table}[!htbp]
+  \centering
+  \small
+  \begin{tabular}{|p{3.2cm}|p{1.9cm}|p{1.9cm}|p{1.9cm}|p{1.9cm}|p{1.9cm}|}
+    \hline
+    \textbf{Méthode} & \textbf{Retards (nb)} & \textbf{Coût (1, 3, 10)} & \textbf{Coût (1, 2, 4)} & \textbf{Coût (1, 5, 20)} & \textbf{Util. (\%)} \\ \hline
+    B1 (décalage) & 13,1 & 759 & 408 & 1356 & 82,8 \\ \hline
+    B2 (EDD) & 7,0 & 60 & 36 & 103 & 93,8 \\ \hline
+    ATC & 5,9 & 41 & 30 & 60 & 93,9 \\ \hline
+    ShiftSmart v2 ($w_1 = 0$) & 6,3 & 44 & 30 & 69 & 93,8 \\ \hline
+    \textbf{ShiftSmart v2} & \textbf{5,6} & 42 & \textbf{29} & 64 & 93,7 \\ \hline
+  \end{tabular}
+  \caption{Résultats moyens sur 30 scénarios d'évaluation, avec un ordre urgent à l'instant de la panne (valeurs arrondies)}
+  \label{tab:resultats}
+\end{table}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/chart_v2.png}
+  \caption{ShiftSmart v2 sur 30 nouveaux scénarios : commandes en retard, coût selon les pénalités, écart de coût scénario par scénario avec EDD, utilisation des machines}
+  \label{fig:chartv2}
+\end{figure}
+
+On en tire les résultats suivants.
+\begin{itemize}
+  \item ShiftSmart v2 est très supérieur au décalage simple (B1) : environ 57~\% de commandes en retard en moins et un coût divisé par plus de dix.
+  \item Il bat EDD : environ 20~\% de commandes en retard en moins et un coût inférieur d'environ 30~\% (pénalités 1, 3, 10), 19~\% (1, 2, 4) et 38~\% (1, 5, 20). Scénario par scénario, avec les pénalités 1, 3, 10, son coût est plus bas dans 20 scénarios, plus élevé dans 6 et égal dans 4.
+  \item Il est \textbf{comparable à ATC} : un peu meilleur sur le nombre de commandes en retard (5,6 contre 5,9) et le jeu de pénalités faible, un peu moins bon sur les deux autres jeux. Les écarts sont petits ; ShiftSmart v2 n'est donc pas démontré meilleur que cette règle de la littérature.
+  \item L'utilisation des machines reste identique (environ 94~\%) : le gain ne vient pas d'une perte de capacité.
+  \item Le temps de calcul est de l'ordre de 0,1~ms.
+\end{itemize}
+
+\subsection{Test statistique}
+Nous comparons les coûts de ShiftSmart v2 à ceux d'EDD et d'ATC par un test de Wilcoxon des rangs signés apparié. Pour les pénalités 1, 3, 10 : contre EDD, $p = $ \afaire{p-valeur ShiftSmart v2 contre EDD} ; contre ATC, $p = $ \afaire{p-valeur ShiftSmart v2 contre ATC}. Ces valeurs sont affichées par le script \texttt{shiftsmart\_v2.py}, à la fin de la section « Paired Wilcoxon test ». On conclut à une différence significative avec un seuil de 5~\% si $p < 0{,}05$.
+
+\subsection{Retour sur les hypothèses}
+\begin{itemize}
+  \item \textbf{H1} (moins de commandes en retard que la baseline) : vérifiée contre B1 et contre EDD.
+  \item \textbf{H2} (moins de retard total) : vérifiée sur le retard pondéré (coût) ; le retard total en heures est donné par la colonne \emph{Hours} de la sortie du script \afaire{retard total moyen en heures de ShiftSmart v2}.
+  \item \textbf{H3} (utilisation au moins équivalente) : vérifiée, 93,7~\% contre 93,8~\% pour EDD.
+  \item \textbf{H4} (temps de calcul compatible avec un usage interactif) : vérifiée, de l'ordre de 0,1~ms.
+\end{itemize}
+
+\section{Intégration dans Odoo 17}
+
+\subsection{Modèles de données}
+Le module \texttt{shiftsmart\_results} ajoute les éléments suivants.
+\begin{itemize}
+  \item Un champ \emph{ShiftSmart machine} sur le poste de charge, qui relie le poste à un équipement de maintenance.
+  \item Le modèle \texttt{shiftsmart.run} : un enregistrement par replanification, avec les indicateurs avant et après (commandes en retard, retard, coût), le temps de calcul et les gains calculés.
+  \item Le modèle \texttt{shiftsmart.run.line} : une ligne par ordre de travail replanifié (ancien et nouveau poste, anciennes et nouvelles dates).
+  \item Un bouton \emph{Replan with ShiftSmart} sur la demande de maintenance corrective.
+\end{itemize}
+
+\subsection{Déroulement et choix techniques}
+Le moteur lit les ordres de travail non démarrés du poste en panne et de ses postes alternatifs ; les ordres en cours bloquent leur poste jusqu'à leur fin. L'échéance est celle de l'ordre de fabrication ; quand elle n'existe pas, le module prend la fin actuellement planifiée comme cible. Les deux niveaux de priorité d'Odoo (normal, urgent) sont ramenés aux niveaux 0 et 2 du modèle.
+
+Un point technique a demandé une correction. Quand on écrit une date de début dans un ordre de travail, Odoo recalcule la date de fin à partir du calendrier du poste (pauses, nuits), ce qui créait des chevauchements avec le plan calculé. Le module écrit donc les dates avec un contexte qui désactive ce recalcul, en deux phases : les ordres sont d'abord rangés sur des créneaux distincts, loin dans le futur, puis placés à leur position finale, pour qu'aucun chevauchement temporaire n'apparaisse. Le test de bout en bout vérifie qu'il n'y a aucun chevauchement sur un même poste.
+
+\subsection{Test sur l'instance Odoo}
+Nous avons configuré plusieurs postes de charge avec des alternatives, des équipements associés et des ordres de fabrication confirmés et planifiés, puis créé une demande de maintenance corrective de 3~h sur l'équipement lié à la ligne d'assemblage. L'écran de résultat de la figure~\ref{fig:run} montre le premier essai : 5 ordres de travail replanifiés et déplacés, 2 commandes en retard avec le comportement actuel d'Odoo contre 1 avec ShiftSmart, un retard de 515,42~h ramené à 507,00~h (gain de 8,42~h), et un calcul en 0,14~ms. Le retard résiduel, très élevé, vient très probablement d'un ordre de démonstration d'Odoo dont la date prévue remontait à plusieurs semaines : aucune replanification ne peut le rattraper, et il masque le gain réel sur les autres ordres. \afaire{second essai après avoir donné des échéances réalistes aux ordres : résultats de l'écran de résultat}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/run_form.png}
+  \caption{Écran de résultat d'une replanification dans Odoo 17 : indicateurs avant et après, et liste des ordres de travail replanifiés}
+  \label{fig:run}
+\end{figure}
+
+\section{Limites}
+\begin{itemize}
+  \item Les scénarios sont synthétiques et les pénalités sont une hypothèse : les gains mesurés ne sont pas des résultats sur une usine réelle.
+  \item Les différences avec ATC sont faibles ; l'intérêt de ShiftSmart est surtout son intégration à Odoo et la lisibilité de son résultat.
+  \item Nous ne mesurons pas la stabilité du plan (nombre d'ordres déplacés) comme critère à optimiser, alors que c'est un autre critère usuel du réordonnancement : un plan très efficace peut bouleverser beaucoup d'ordres déjà planifiés.
+  \item Les ordres en cours ne sont jamais interrompus et le module ne gère ni les temps de réglage ni les opérateurs.
+\end{itemize}
+
+\section{Conclusion}
+Ce chapitre a présenté la conception de ShiftSmart, son évaluation sur 30 scénarios non utilisés pour le réglage et son intégration dans Odoo 17. La méthode réduit nettement les retards par rapport au décalage simple et à EDD, et reste comparable à ATC. Le chapitre suivant ajoute un tableau de bord qui suit le gain cumulé sur plusieurs pannes.

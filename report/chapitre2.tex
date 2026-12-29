@@ -1,0 +1,94 @@
+\providecommand{\afaire}[1]{\textbf{[à compléter : #1]}}
+
+\chapter{État de l'art et spécification des besoins}
+\label{chap:etat}
+
+\section{Introduction}
+Ce chapitre situe ShiftSmart par rapport à l'existant. Nous présentons d'abord l'état de l'art sur l'ordonnancement et la replanification en atelier, puis une étude de marché des solutions de planification de production. Nous terminons par la spécification des besoins.
+
+\section{État de l'art}
+
+\subsection{Ordonnancement d'atelier et indicateurs de performance}
+Ordonnancer un atelier consiste à décider, pour chaque opération, sur quelle machine et à quel moment elle est exécutée \citep{pinedo2022}. Pour une commande $j$ d'échéance $d_j$ qui se termine à la date $C_j$, le \textbf{retard} est
+\[
+  T_j = \max(0,\; C_j - d_j).
+\]
+Les indicateurs usuels sont le nombre de commandes en retard, le retard total $\sum_j T_j$ et l'utilisation des machines. Quand les commandes n'ont pas la même importance, on pondère le retard par une pénalité $w_j$ et l'on mesure le \textbf{retard pondéré} $\sum_j w_j T_j$ \citep{pinedo2022}. C'est cette mesure que nous appelons « coût du retard » dans la suite.
+
+\subsection{Règles de priorité}
+Une règle de priorité (ou règle de dispatching) décide quelle opération lancer quand une machine se libère. Les règles classiques sont les suivantes \citep{pinedo2022}.
+\begin{itemize}
+  \item \textbf{EDD} (\emph{Earliest Due Date}) : l'opération dont l'échéance est la plus proche passe en premier.
+  \item \textbf{SPT} (\emph{Shortest Processing Time}) : l'opération la plus courte passe en premier.
+  \item \textbf{ATC} (\emph{Apparent Tardiness Cost}) : règle conçue pour le retard pondéré. Elle classe les commandes selon le coût de retard attendu par unité de temps de traitement, avec un terme qui augmente quand l'échéance approche.
+\end{itemize}
+ATC a été conçue pour minimiser le retard sur une machine unique ; ses extensions sont encore étudiées dans d'autres contextes de production, par exemple sur des machines parallèles de rendements différents \citep{wu2024}.
+
+\subsection{Replanification après une perturbation}
+Dans un atelier réel, les perturbations (panne de machine, arrivée de commandes, pièces défectueuses) sont fréquentes : les plans calculés à l'avance deviennent vite obsolètes. Une revue systématique récente de la replanification de production, fondée sur 291 articles, rappelle que les ateliers réels subissent des événements dynamiques continus, tels que les pannes de machine, les problèmes de qualité et les nouvelles commandes ou annulations \citep{holguin2024}. Une autre revue, consacrée à l'ordonnancement d'atelier flexible, traite spécifiquement les événements dynamiques et la maintenance préventive \citep{jiang2023}.
+
+\subsection{Évaluation statistique de méthodes comparées}
+Pour comparer deux méthodes sur les mêmes scénarios, nous utilisons le test de Wilcoxon des rangs signés pour échantillons appariés, tel qu'il est implémenté dans SciPy \citep{scipy_wilcoxon}. Il ne suppose pas que les différences suivent une loi normale, ce qui convient à des retards très inégaux d'un scénario à l'autre.
+
+\subsection{Positionnement de ShiftSmart}
+ShiftSmart se place dans la famille des règles de priorité pour la replanification réactive. Il s'appuie sur l'idée d'ATC (le retard pondéré comme objectif), mais calcule un score multiplicatif qui combine la priorité de la commande, l'urgence de son échéance et sa durée, et il peut déplacer un ordre vers un poste alternatif. Il est conçu pour s'exécuter à l'intérieur d'Odoo, à partir d'une demande de maintenance corrective.
+
+\section{Étude de marché}
+Nous avons examiné la documentation publique de quatre solutions de planification de production, consultée le 30 novembre 2026. Nous cherchions ce que chacune décrit sur la replanification après une panne. Trois constats se dégagent.
+\begin{itemize}
+  \item Les solutions complètes (SAP, Siemens) offrent une optimisation riche, mais ce sont des produits industriels lourds, à intégrer à un système d'information d'entreprise.
+  \item Les ERP libres que nous avons examinés (Odoo, ERPNext) disposent de la planification de base et des postes alternatifs, mais la documentation consultée ne décrit pas de replanification automatique des ordres déjà planifiés après une panne.
+  \item Il y a donc une place pour un composant léger qui s'ajoute à un ERP libre et réagit à la panne.
+\end{itemize}
+\emph{Limite :} les pages consultées ne publient pas de prix, et nous n'avons pas pu tester ces produits : le tableau~\ref{tab:marche} reflète ce que leur documentation décrit, pas leurs performances réelles.
+
+\begin{table}[!htbp]
+  \centering
+  \small
+  \begin{tabular}{|p{2.1cm}|p{2.3cm}|p{5.0cm}|p{3.0cm}|}
+    \hline
+    \textbf{Solution} & \textbf{Type} & \textbf{Ce que décrit la documentation consultée} & \textbf{Replanification après panne} \\ \hline
+    Odoo (fabrication) & ERP, libre et édition payante & Le temps d'indisponibilité d'un poste de charge oriente les nouveaux ordres vers un poste alternatif quand l'utilisateur clique sur « Planifier » \citep{odoo_timeoff} & Non décrite pour les ordres déjà planifiés \\ \hline
+    ERPNext & ERP libre & La planification de capacité aide à décider d'accepter de nouvelles commandes ; on lance l'ordre suivant quand le poste est libre \citep{erpnext_capacity} & Non décrite sur la page consultée \\ \hline
+    SAP S/4HANA PP/DS & Planification et ordonnancement détaillé intégrés à l'ERP & Planification à capacité finie, heuristiques standard et optimisation qui peut changer l'ordre et l'affectation aux ressources \citep{sap_ppds} & Replanification possible par le système ; peu de détail sur les pannes \\ \hline
+    Siemens Opcenter APS & Logiciel d'ordonnancement avancé & Contraintes de ressources, algorithmes de séquencement et règles d'optimisation \citep{siemens_aps} & Non mentionnée sur la page consultée \\ \hline
+  \end{tabular}
+  \caption{Solutions de planification de production examinées}
+  \label{tab:marche}
+\end{table}
+
+\section{Analyse et spécification des exigences}
+
+\subsection{Identification des acteurs}
+\begin{itemize}
+  \item \textbf{Planificateur de production} : il utilise le bouton de replanification, lit le résultat et consulte le tableau de bord.
+  \item \textbf{Responsable de maintenance} : il enregistre la demande de maintenance corrective et la durée de la panne.
+  \item \textbf{Administrateur Odoo} : il installe le module et associe chaque machine à son poste de charge.
+  \item \textbf{Enseignante} : elle évalue la démarche et les résultats.
+\end{itemize}
+
+\subsection{Besoins fonctionnels}
+\begin{enumerate}
+  \item Déclencher la replanification depuis une demande de maintenance corrective.
+  \item Associer un équipement de maintenance à un poste de charge.
+  \item Lire les ordres de travail non démarrés du poste en panne et de ses postes alternatifs, avec leur durée, leur échéance et la priorité de la commande.
+  \item Ne pas interrompre les ordres de travail déjà en cours.
+  \item Calculer un nouveau plan et le comparer au résultat obtenu si les ordres attendent simplement la fin de la panne.
+  \item Écrire le nouveau plan dans Odoo, sans chevauchement sur un même poste.
+  \item Afficher les indicateurs avant et après (commandes en retard, retard total, coût) et la liste des ordres déplacés.
+  \item Conserver un historique des replanifications.
+  \item Afficher dans un tableau de bord le gain cumulé sur plusieurs pannes, semaine par semaine (retard évité, commandes en retard évitées, coût évité).
+\end{enumerate}
+
+\subsection{Besoins non fonctionnels}
+\begin{itemize}
+  \item \textbf{Performance} : un calcul de replanification doit être quasi instantané ; il a duré de l'ordre de 0,1 milliseconde dans nos tests.
+  \item \textbf{Compatibilité} : le module doit s'installer sur Odoo 17 sans autre dépendance que les modules de fabrication et de maintenance.
+  \item \textbf{Reproductibilité} : les expériences doivent pouvoir être rejouées (scénarios générés à partir de graines fixes).
+  \item \textbf{Traçabilité} : chaque exécution est enregistrée avec ses paramètres et ses résultats.
+  \item \textbf{Lisibilité} : le résultat doit se comprendre sans connaître l'algorithme.
+  \item \textbf{Actualité des données} : le tableau de bord lit directement la base d'Odoo, sans copie ni export manuel.
+\end{itemize}
+
+\section{Conclusion}
+L'état de l'art montre que la replanification après une perturbation est un problème reconnu et que les règles de priorité en sont une réponse simple. L'étude de marché montre que les ERP libres examinés ne décrivent pas de replanification automatique après une panne. Le chapitre suivant présente la conception et la réalisation de ShiftSmart.

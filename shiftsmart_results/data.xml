@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+
+        <record id="result_before" model="shiftsmart.result">
+            <field name="name">Initial plan (before breakdown)</field>
+            <field name="late_orders">9</field>
+            <field name="tardiness">109</field>
+            <field name="scenario">30 orders, 3 machines, M2 down 4 h at hour 10, seed 42</field>
+        </record>
+
+        <record id="result_b1" model="shiftsmart.result">
+            <field name="name">B1 right-shift</field>
+            <field name="late_orders">10</field>
+            <field name="tardiness">122</field>
+            <field name="scenario">30 orders, 3 machines, M2 down 4 h at hour 10, seed 42</field>
+        </record>
+
+        <record id="result_b2" model="shiftsmart.result">
+            <field name="name">B2 EDD</field>
+            <field name="late_orders">8</field>
+            <field name="tardiness">26</field>
+            <field name="scenario">30 orders, 3 machines, M2 down 4 h at hour 10, seed 42</field>
+        </record>
+
+        <record id="result_shiftsmart" model="shiftsmart.result">
+            <field name="name">ShiftSmart (w1=0, w2=2, w3=0)</field>
+            <field name="late_orders">8</field>
+            <field name="tardiness">30</field>
+            <field name="scenario">30 orders, 3 machines, M2 down 4 h at hour 10, seed 42</field>
+        </record>
+
+    </data>
+</odoo>

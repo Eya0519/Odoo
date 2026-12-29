@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Button on the maintenance request -->
+    <record id="view_request_form_shiftsmart" model="ir.ui.view">
+        <field name="name">maintenance.request.form.shiftsmart</field>
+        <field name="model">maintenance.request</field>
+        <field name="inherit_id" ref="maintenance.hr_equipment_request_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_shiftsmart_replan" type="object"
+                        string="Replan with ShiftSmart" class="btn-primary"
+                        invisible="maintenance_type != 'corrective'"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Machine field on the work center -->
+    <record id="view_workcenter_form_shiftsmart" model="ir.ui.view">
+        <field name="name">mrp.workcenter.form.shiftsmart</field>
+        <field name="model">mrp.workcenter</field>
+        <field name="inherit_id" ref="mrp.mrp_workcenter_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='code']" position="after">
+                <field name="equipment_id"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Log of the replanning runs -->
+    <record id="view_shiftsmart_run_list" model="ir.ui.view">
+        <field name="name">shiftsmart.run.list</field>
+        <field name="model">shiftsmart.run</field>
+        <field name="arch" type="xml">
+            <tree decoration-success="tardiness_gain &gt; 0" decoration-muted="tardiness_gain &lt;= 0">
+                <field name="run_date"/>
+                <field name="name"/>
+                <field name="workcenter_id"/>
+                <field name="breakdown_hours"/>
+                <field name="moved_count"/>
+                <field name="late_before"/>
+                <field name="late_after"/>
+                <field name="tardiness_before"/>
+                <field name="tardiness_after"/>
+                <field name="tardiness_gain"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_shiftsmart_run_form" model="ir.ui.view">
+        <field name="name">shiftsmart.run.form</field>
+        <field name="model">shiftsmart.run</field>
+        <field name="arch" type="xml">
+            <form create="false" edit="false">
+                <sheet>
+                    <field name="cost_gain" invisible="1"/>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                        <h3 class="text-muted">
+                            <field name="workcenter_id"/> down for
+                            <field name="breakdown_hours" class="oe_inline"/> h
+                        </h3>
+                    </div>
+                    <div class="alert alert-success" role="alert" invisible="tardiness_gain &lt;= 0">
+                        ShiftSmart saves <strong><field name="tardiness_gain" class="oe_inline"/> h</strong>
+                        of lateness and avoids <strong><field name="late_gain" class="oe_inline"/></strong>
+                        late order(s) compared with what Odoo does today.
+                    </div>
+                    <div class="alert alert-info" role="alert" invisible="tardiness_gain &gt; 0">
+                        On this case ShiftSmart does not reduce lateness (nothing was late, or no better plan exists).
+                    </div>
+                    <group string="Odoo today (orders just wait)  vs  ShiftSmart">
+                        <group>
+                            <field name="late_before"/>
+                            <field name="tardiness_before"/>
+                            <field name="cost_before"/>
+                        </group>
+                        <group>
+                            <field name="late_after" decoration-success="late_gain &gt; 0"/>
+                            <field name="tardiness_after" decoration-success="tardiness_gain &gt; 0"/>
+                            <field name="cost_after" decoration-success="cost_gain &gt; 0"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group>
+                            <field name="run_date"/>
+                            <field name="request_id"/>
+                        </group>
+                        <group>
+                            <field name="orders_count"/>
+                            <field name="moved_count"/>
+                            <field name="compute_ms"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Work orders replanned">
+                            <field name="line_ids" readonly="1">
+                                <tree decoration-bf="changed" decoration-muted="not changed">
+                                    <field name="production_id"/>
+                                    <field name="workorder_id"/>
+                                    <field name="old_workcenter_id"/>
+                                    <field name="new_workcenter_id"/>
+                                    <field name="old_start"/>
+                                    <field name="new_start"/>
+                                    <field name="new_end"/>
+                                    <field name="changed" widget="boolean"/>
+                                </tree>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_shiftsmart_run_graph" model="ir.ui.view">
+        <field name="name">shiftsmart.run.graph</field>
+        <field name="model">shiftsmart.run</field>
+        <field name="arch" type="xml">
+            <graph type="bar">
+                <field name="name"/>
+                <field name="tardiness_before" type="measure"/>
+                <field name="tardiness_after" type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="action_shiftsmart_run" model="ir.actions.act_window">
+        <field name="name">Replanning runs</field>
+        <field name="res_model">shiftsmart.run</field>
+        <field name="view_mode">tree,graph,form</field>
+    </record>
+
+    <menuitem id="menu_shiftsmart_runs"
+              name="Replanning runs"
+              parent="menu_shiftsmart_root"
+              action="action_shiftsmart_run"
+              sequence="20"/>
+
+</odoo>

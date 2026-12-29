@@ -1,0 +1,127 @@
+\providecommand{\afaire}[1]{\textbf{[à compléter : #1]}}
+
+\chapter{Code Python}
+
+\section{Moteur de replanification (module Odoo)}
+Le fichier \texttt{engine.py} ne dépend pas d'Odoo : c'est la même logique que dans le simulateur.
+
+{\scriptsize
+\begin{verbatim}
+"""ShiftSmart engine: pure Python, no Odoo imports.
+
+All times are floats in HOURS, measured from t0 (the moment of the breakdown).
+The logic is the same as ShiftSmart v2 in the simulator, so the Odoo module
+and the experiments use exactly the same algorithm.
+"""
+import math
+import statistics
+from dataclasses import dataclass, field
+from typing import List
+
+
+@dataclass
+class Op:
+    id: int
+    duration: float          # hours
+    due: float               # hours from t0
+    priority: int            # 0 normal, 1 high, 2 urgent
+    machine: int             # current work center id
+    eligible: List[int] = field(default_factory=list)   # work centers that can take it
+    orig_start: float = 0.0
+    start: float = 0.0
+    end: float = 0.0
+
+
+def replan(ops, free_at, broken, breakdown_hours, method="shiftsmart",
+           w1=1.0, k=0.5, w3=1.0):
+    """Place every op, return the ops with start/end/machine filled in.
+
+    free_at         : {work center id: hour at which it becomes free}
+    broken          : id of the work center that is down
+    breakdown_hours : the breakdown lasts from hour 0 to this hour
+    method          : "shiftsmart" (new plan) or "rightshift" (what Odoo does today)
+    """
+    free_at = dict(free_at)
+    free_at[broken] = max(free_at.get(broken, 0.0), breakdown_hours)
+    todo = list(ops)
+    pbar = statistics.mean(o.duration for o in todo) if todo else 1.0
+
+    def index(o, now):
+        if method == "rightshift":
+            return -o.orig_start                     # keep the original order
+        slack = o.due - now - o.duration
+        urgency = math.exp(-max(slack, 0.0) / (k * pbar))
+        return (1 + w1 * o.priority) * urgency * (1.0 / o.duration) ** w3
+
+    while todo:
+        now = min(free_at.values())
+        todo.sort(key=lambda o: (index(o, now), o.priority, -o.due), reverse=True)
+        o = todo.pop(0)
+        candidates = [o.machine] if method == "rightshift" else (o.eligible or [o.machine])
+        best = min(candidates, key=lambda m: free_at[m] + o.duration)
+        o.machine = best
+        o.start = free_at[best]
+        o.end = o.start + o.duration
+        free_at[best] = o.end
+    return ops
+
+
+def tardiness(ops):
+    return sum(max(0.0, o.end - o.due) for o in ops)
+
+
+def late_count(ops):
+    return sum(1 for o in ops if o.end > o.due + 1e-9)
+
+
+def cost(ops, penalties):
+    return sum(penalties[o.priority] * max(0.0, o.end - o.due) for o in ops)
+
+\end{verbatim}
+}
+
+\section{Méthodes du simulateur (extraits de \texttt{shiftsmart\_v2.py})}
+Les fonctions ci-dessous replacent les ordres non démarrés (\texttt{\_reschedule}), appliquent le score de ShiftSmart v2 (\texttt{shiftsmart2}) et la règle ATC (\texttt{atc}).
+
+{\scriptsize
+\begin{verbatim}
+def _reschedule(machines, orders, breakdown, index_fn):
+    """Freeze started orders, then place the rest by decreasing index."""
+    b_start = breakdown.start
+    b_end = breakdown.start + breakdown.duration
+    frozen = [o for o in orders if o.start < b_start]
+    todo = [o for o in orders if o.start >= b_start]
+    free_at = {m: 0 for m in machines}
+    for o in frozen:
+        free_at[o.machine] = max(free_at[o.machine], o.end)
+    free_at[breakdown.machine] = max(free_at[breakdown.machine], b_end)
+    pbar = statistics.mean(o.duration for o in todo) if todo else 1.0
+
+    while todo:
+        now = min(free_at.values())
+        todo.sort(key=lambda o: (index_fn(o, now, pbar), o.priority, -o.due), reverse=True)
+        o = todo.pop(0)
+        best = min(machines, key=lambda m: free_at[m] + o.duration)
+        o.machine = best
+        o.start = free_at[best]
+        o.end = o.start + o.duration
+        free_at[best] = o.end
+
+def shiftsmart2(machines, orders, breakdown, w1=1.0, k=1.0, w3=0.0):
+    def index(o, now, pbar):
+        slack = o.due - now - o.duration
+        urgency = math.exp(-max(slack, 0) / (k * pbar))
+        return (1 + w1 * o.priority) * urgency * (1 / o.duration) ** w3
+    _reschedule(machines, orders, breakdown, index)
+
+def atc(machines, orders, breakdown, k=1.0, pen=CALIB_PENALTIES):
+    """Literature comparator: Apparent Tardiness Cost, weights = penalties."""
+    def index(o, now, pbar):
+        slack = max(0, o.due - now - o.duration)
+        return (pen[o.priority] / o.duration) * math.exp(-slack / (k * pbar))
+    _reschedule(machines, orders, breakdown, index)
+\end{verbatim}
+}
+
+\section{Bibliothèques utilisées}
+Python 3 ; \texttt{matplotlib} (graphiques) ; \texttt{scipy} (test de Wilcoxon) ; Odoo 17 (modules \texttt{mrp} et \texttt{maintenance}).

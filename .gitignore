@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.pyo
+.idea/
+.vscode/
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
